@@ -29,12 +29,14 @@
  */
 const CACHE_PREFIX = 'typa-';
 // APP_VERSION は手で上げない。node tools/build-sw.mjs が先読み対象の中身から自動で決める
-const APP_VERSION = 'v5df9054f'; /* __APP_VERSION__ */
+const APP_VERSION = 'vdb41bc1d'; /* __APP_VERSION__ */
 const VERSION = CACHE_PREFIX + APP_VERSION;
 const ASSETS = [
   './',
   './index.html',
   './offline.html',
+  './privacy.html',
+  './terms.html',
   './install-hook.js',
   './css/style.css',
   './css/fx.css',
@@ -61,8 +63,8 @@ const ASSETS = [
   './js/shortcut.js',
   './js/app.js',
   // 利用規約・プライバシーの行き先を出す部品。並べておかないと、圏外で
-  // 開いたときだけリンクが 1 本も出ない（行き先そのものは開けなくても、
-  // どこにあるかは見えているほうがいい）。
+  // 開いたときだけリンクが 1 本も出ない。行き先の privacy.html と terms.html も
+  // 先読みしてあるので、圏外でも読める。
   './web/giga-app-links.js',
   './manifest.webmanifest',
   './icons/favicon-32.png',
@@ -72,6 +74,21 @@ const ASSETS = [
   './icons/icon-maskable-192.png',
   './icons/icon-maskable-512.png'
 ];
+
+/*
+ * ひらいた ページの ひかえを、なんの 名前で 入れるか。ASSETS に 無い ページは null（ひかえません）。
+ *
+ * ⚠️ どの ページも './index.html' の 名前で 入れない こと。まえは そう して いました。
+ *    利用規約などを 1回 見る、404 や 503 が 1回 かえる、それだけで アプリの
+ *    ひかえが その ページに 入れかわり、つぎに 圏外で ひらくと Typa が 出ませんでした。
+ *    tests/offline-start.test.mjs が 見はって います。
+ */
+const HOME_PATH = new URL('./', self.location.href).pathname;
+function pageKeyOf(url) {
+  if (!url.pathname.startsWith(HOME_PATH)) return null;
+  const key = './' + (url.pathname.slice(HOME_PATH.length) || 'index.html');
+  return ASSETS.includes(key) ? key : null;
+}
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -109,20 +126,24 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;              // ほかの サイトには さわりません
-  if (!url.pathname.startsWith(new URL('./', self.location).pathname)) return;   // /Typa/ の 外は そのまま
+  if (!url.pathname.startsWith(HOME_PATH)) return;              // アプリの フォルダの 外は そのまま
 
-  // 画面を ひらく ときは、まず ネットワーク。だめなら キャッシュの index.html
+  // 画面を ひらく ときは、まず ネットワーク。だめなら その ページの ひかえ、無ければ index.html
   if (request.mode === 'navigate') {
+    const pageKey = pageKeyOf(url);
     event.respondWith(
       fetch(request)
         .then(res => {
-          const copy = res.clone();
-          caches.open(VERSION).then(cache => cache.put('./index.html', copy));
+          if (pageKey && res.ok) {
+            const copy = res.clone();
+            caches.open(VERSION).then(cache => cache.put(pageKey, copy));
+          }
           return res;
         })
         // 圏外の ときは 手もとの ひかえ。それも 無い ときは
         // 「こわれた」と 思わせない ための offline.html を 出します
-        .catch(async () => (await caches.match('./index.html'))
+        .catch(async () => (pageKey && (await caches.match(pageKey)))
+          || (await caches.match('./index.html'))
           || (await caches.match('./'))
           || (await caches.match('./offline.html'))
           || new Response('<!doctype html><meta charset="utf-8"><p>いま インターネットに つながって いません。</p>',

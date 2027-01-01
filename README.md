@@ -1303,6 +1303,7 @@ node tools/check-review.js      # ふくしゅうの日づけ
 node tools/check-backup.js      # 書き出し・読みこみ
 node tools/check-study.js       # 学習ログ（study.v1）のかたち
 node --check sw.js              # sw.js をさわったらかならず
+npm test                        # 圏外でも起動するか（sw.js を動かして確かめる）・学習ログの受け渡し口
 ```
 
 どれも**目で見て気づけないところ**を守っています。
@@ -1315,7 +1316,7 @@ DOM にもさわらないので、node からそのまま呼べます（`global.
 
 `js/` にファイルを足したら、**`index.html` の読みこみ順と `sw.js` の
 `ASSETS`・`VERSION` の3か所**をいっしょに直してください。
-`sw.js` を忘れるとオフラインのときだけ壊れます。
+`sw.js` を忘れるとオフラインのときだけ壊れます（`npm test` が見張っています）。
 
 ---
 
